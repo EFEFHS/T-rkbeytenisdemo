@@ -1,0 +1,13 @@
+{
+  "name": "turkbey-tenis-academy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Türkbey Tenis Academy randevu vitrini, hoca takvimi ve yapay zeka antrenman planlayıcısı",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
