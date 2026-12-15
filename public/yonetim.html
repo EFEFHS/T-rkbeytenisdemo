@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Türkbey Tenis Academy · Yönetici &amp; Hoca Paneli</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner" style="max-width:100%; padding:12px 20px;">
+      <a href="/yonetim" class="brand">
+        <span class="brand-mark">T</span>
+        <span>
+          <span>Türkbey Tenis Academy</span>
+          <span class="brand-sub">Yönetici &amp; Hoca Paneli</span>
+        </span>
+      </a>
+      <div class="nav-links">
+        <button id="bellBtn" type="button" class="bell-btn hidden">
+          🔔 Bildirimler <span id="bellBadge" class="bell-badge">0</span>
+        </button>
+        <a href="/" target="_blank" class="nav-pill volt">Müşteri Vitrinini Aç ↗</a>
+        <button id="logoutBtn" type="button" class="nav-pill ghost hidden" style="background:transparent; cursor:pointer;">Çıkış</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Giriş Ekranı -->
+  <main id="loginSection" class="container section">
+    <div class="form-card" style="max-width:440px; margin:36px auto;">
+      <span class="pill pill-green">Yönetici / Antrenör Girişi</span>
+      <h2 style="margin:10px 0 6px;">Türkbey Yönetici Paneli</h2>
+      <p class="muted" style="margin:0 0 18px;">
+        Takvimi, canlı randevu bildirimlerini ve yapay zeka antrenman planlayıcısını yönetmek için giriş yapın.
+      </p>
+      <form id="loginForm" style="display:grid; gap:14px;">
+        <div class="field">
+          <label for="loginPassword">Yönetici Şifresi</label>
+          <input id="loginPassword" type="password" required placeholder="Varsayılan: turkbey123" />
+        </div>
+        <button type="submit" class="btn btn-primary">Panele Giriş Yap</button>
+        <div id="loginError"></div>
+      </form>
+      <p class="muted" style="margin:14px 0 0; font-size:0.82rem;">
+        Varsayılan test şifresi: <code>turkbey123</code> (Ayarlar'dan değiştirebilirsiniz)
+      </p>
+    </div>
+  </main>
+
+  <!-- Ana Yönetici Paneli -->
+  <div id="dashboardShell" class="admin-shell hidden">
+    <aside class="sidebar">
+      <button type="button" class="side-btn active" data-view="genel">📊 Genel &amp; Bildirimler <span id="sideNotifCount"></span></button>
+      <button type="button" class="side-btn" data-view="takvim">📅 Takvim &amp; Program</button>
+      <button type="button" class="side-btn" data-view="randevular">📝 Randevular</button>
+      <button type="button" class="side-btn" data-view="uyeler">👥 Üyeler</button>
+      <button type="button" class="side-btn" data-view="yapayzeka">✨ Yapay Zeka Planlayıcı</button>
+      <button type="button" class="side-btn" data-view="secenekler">🏷️ Ders Seçenekleri</button>
+      <button type="button" class="side-btn" data-view="videolar">🎥 Isınma Videoları</button>
+      <button type="button" class="side-btn" data-view="ayarlar">⚙️ Ayarlar</button>
+    </aside>
+
+    <main class="admin-main">
+      <!-- 1. Genel Bakış & Bildirimler -->
+      <section id="view-genel" class="admin-view">
+        <div class="stats-row" id="statsRow"></div>
+
+        <div class="form-card" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;">📋 Bugünkü Dersler &amp; Ders Başı Yoklama</h3>
+              <p class="muted" style="margin:2px 0 0;">Ders başında veya sonunda "Katıldı · Ders Yapıldı" dediğinizde öğrencinin kalan ders hakkından otomatik 1 düşer ve müşteri panelinde güncellenir.</p>
+            </div>
+          </div>
+          <div id="todayAttendanceList" style="display:grid; gap:10px;"></div>
+        </div>
+
+        <div class="form-card" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;">🔔 Canlı Bildirimler</h3>
+              <p class="muted" style="margin:2px 0 0;">Vitrinden yeni randevu alındığında buraya anında bildirim düşer.</p>
+            </div>
+            <button type="button" id="markAllReadBtn" class="btn btn-outline btn-sm">Tümünü Okundu İşaretle</button>
+          </div>
+          <div id="notificationsList" style="display:grid; gap:10px;"></div>
+        </div>
+      </section>
+
+      <!-- 2. Takvim -->
+      <section id="view-takvim" class="admin-view hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="prevWeekBtn" class="btn btn-outline btn-sm">← Önceki Hafta</button>
+            <button type="button" id="thisWeekBtn" class="btn btn-outline btn-sm">Bu Hafta</button>
+            <button type="button" id="nextWeekBtn" class="btn btn-outline btn-sm">Sonraki Hafta →</button>
+            <strong id="weekRangeLabel" style="margin-left:6px;"></strong>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="openBlockHourBtn" class="btn btn-outline btn-sm">⛔ Saat Kapat (Bloke)</button>
+            <button type="button" id="openNewLessonBtn" class="btn btn-primary btn-sm">+ Takvime Ders Ekle</button>
+          </div>
+        </div>
+        <div id="weekGrid" class="week-grid"></div>
+      </section>
+
+      <!-- 3. Randevular -->
+      <section id="view-randevular" class="admin-view hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+          <div class="tabs">
+            <button type="button" class="tab-btn active" data-res-filter="all">Tümü</button>
+            <button type="button" class="tab-btn" data-res-filter="beklemede">Onay Bekleyen</button>
+            <button type="button" class="tab-btn" data-res-filter="onayli">Onaylı</button>
+            <button type="button" class="tab-btn" data-res-filter="tamamlandi">Katıldı / Yapıldı</button>
+            <button type="button" class="tab-btn" data-res-filter="gelmedi">Katılmadı</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Gün &amp; Saat</th>
+                <th>Öğrenci</th>
+                <th>Ders Seçeneği</th>
+                <th>Durum &amp; Yoklama</th>
+                <th>İşlemler</th>
+              </tr>
+            </thead>
+            <tbody id="appointmentsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Üyeler -->
+      <section id="view-uyeler" class="admin-view hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+          <div class="tabs">
+            <button type="button" class="tab-btn active" data-mem-filter="all">Tümü</button>
+            <button type="button" class="tab-btn" data-mem-filter="yeni">Yeni Kayıtlar</button>
+            <button type="button" class="tab-btn" data-mem-filter="eski">Eski Üyeler</button>
+          </div>
+          <button type="button" id="openNewMemberBtn" class="btn btn-primary btn-sm">+ Yeni Üye Ekle</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Üye</th>
+                <th>Durum</th>
+                <th>Seviye / Tip</th>
+                <th>Paket &amp; Hak</th>
+                <th>Notlar</th>
+                <th>İşlemler</th>
+              </tr>
+            </thead>
+            <tbody id="membersBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. Yapay Zeka Antrenman & Isınma Planlayıcısı (SADECE YÖNETİCİ PANELİNDE) -->
+      <section id="view-yapayzeka" class="admin-view hidden">
+        <div class="form-card" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+            <div>
+              <span class="pill pill-green">Sadece Yönetici Paneli</span>
+              <h2 style="margin:6px 0 4px;">✨ Yapay Zeka Antrenman &amp; Isınma Planlayıcı</h2>
+              <p class="muted" style="margin:0;">
+                Her üretimde önceki planlardan <strong>farklı</strong> bir ısınma serisi, teknik driller ve puan oyunu planlar.
+              </p>
+            </div>
+          </div>
+
+          <form id="aiForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="aiLessonId">Takvimdeki Derse Bağla (İsteğe bağlı)</label>
+                <select id="aiLessonId" name="lessonId"></select>
+              </div>
+              <div class="field">
+                <label for="aiStudentName">Öğrenci / Grup Adı</label>
+                <input id="aiStudentName" name="studentName" placeholder="Örn. Emre Karahan" />
+              </div>
+              <div class="field">
+                <label for="aiLevel">Seviye</label>
+                <select id="aiLevel" name="level">
+                  <option value="Başlangıç">Başlangıç / İlk Kez</option>
+                  <option value="Orta" selected>Orta Seviye</option>
+                  <option value="İleri / Turnuva">İleri / Turnuva</option>
+                  <option value="Çocuk (6-12 Yaş)">Çocuk (6-12 Yaş)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="aiFocus">Antrenman Odağı</label>
+                <select id="aiFocus" name="focus">
+                  <option value="Forehand & Tutarlılık">Forehand &amp; Tutarlılık</option>
+                  <option value="Backhand & Ritim">Backhand &amp; Ritim</option>
+                  <option value="Servis & Return">Servis &amp; Return</option>
+                  <option value="Ayak Çabukluğu & Split-Step">Ayak Çabukluğu &amp; Split-Step</option>
+                  <option value="File Önü & Vole">File Önü &amp; Vole</option>
+                  <option value="Maç Taktiği & Puan Oyunu">Maç Taktiği &amp; Puan Oyunu</option>
+                  <option value="Çocuk Koordinasyon & Oyun">Çocuk Koordinasyon &amp; Oyun</option>
+                  <option value="Sürpriz / Karışık">Sürpriz / Karışık (Her Seferinde Farklı)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="aiDuration">Süre (Dakika)</label>
+                <select id="aiDuration" name="durationMin">
+                  <option value="45">45 dk</option>
+                  <option value="60" selected>60 dk</option>
+                  <option value="90">90 dk</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="aiEquip">Kullanılacak Ekipman</label>
+                <input id="aiEquip" name="equipment" value="Raket, Sepet Topu, Koni, Direnç Bandı" />
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              <button type="submit" id="aiGenerateBtn" class="btn btn-volt">✨ Yeni Isınma &amp; Antrenman Planı Üret</button>
+              <span id="aiStatusText" class="muted"></span>
+            </div>
+          </form>
+        </div>
+
+        <div id="aiLatestOutput"></div>
+
+        <h3 style="margin:24px 0 12px;">Geçmiş Yapay Zeka Planları</h3>
+        <div id="aiHistoryList" class="cards-grid"></div>
+      </section>
+
+      <!-- 6. Ders Seçenekleri (Vitrin'deki Randevu Al seçenekleri) -->
+      <section id="view-secenekler" class="admin-view hidden">
+        <div class="form-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;">Vitrindeki Ders Seçenekleri &amp; Fiyatlar</h3>
+              <p class="muted" style="margin:2px 0 0;">Müşteri "Randevu Al" butonuna bastığında karşısına çıkan ayrı ders seçenekleri.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" id="addOptionBtn" class="btn btn-outline btn-sm">+ Ders Seçeneği Ekle</button>
+              <button type="button" id="saveOptionsBtn" class="btn btn-primary btn-sm">Seçenekleri Kaydet</button>
+            </div>
+          </div>
+          <div id="optionsEditorList" style="display:grid; gap:12px;"></div>
+          <div id="optionsFeedback" style="margin-top:10px;"></div>
+        </div>
+      </section>
+
+      <!-- 7. Isınma Videoları -->
+      <section id="view-videolar" class="admin-view hidden">
+        <div class="form-card" style="margin-bottom:20px;">
+          <h3 style="margin:0 0 12px;">Yeni Isınma Videosu / Rehberi Ekle</h3>
+          <form id="videoUploadForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="vidTitle">Başlık</label>
+                <input id="vidTitle" name="title" required placeholder="Örn. Dinamik Kalça & Ayak Isınması" />
+              </div>
+              <div class="field">
+                <label for="vidCategory">Kategori</label>
+                <input id="vidCategory" name="category" placeholder="Örn. Omuz, Ayak Çalışması" />
+              </div>
+              <div class="field">
+                <label for="vidDuration">Süre</label>
+                <input id="vidDuration" name="duration" placeholder="Örn. 4 dk" />
+              </div>
+              <div class="field">
+                <label for="vidFile">Video Dosyası Yükle (.mp4, .mov, .webm)</label>
+                <input id="vidFile" name="videoFile" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" />
+              </div>
+              <div class="field full">
+                <label for="vidUrl">Veya YouTube / Video Linki</label>
+                <input id="vidUrl" name="externalUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+              </div>
+              <div class="field full">
+                <label for="vidDesc">Açıklama</label>
+                <textarea id="vidDesc" name="description" rows="2"></textarea>
+              </div>
+              <div class="field full">
+                <label for="vidSteps">Adım Adım Hareketler (Her satıra 1 adım)</label>
+                <textarea id="vidSteps" name="steps" rows="3"></textarea>
+              </div>
+            </div>
+            <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                <input type="checkbox" id="vidVisible" checked style="width:auto;" />
+                Müşteri vitrininde de göster
+              </label>
+              <button type="submit" class="btn btn-primary">Videoyu Kaydet</button>
+            </div>
+            <div id="videoFeedback" style="margin-top:10px;"></div>
+          </form>
+        </div>
+        <div id="videosGrid" class="cards-grid"></div>
+      </section>
+
+      <!-- 8. Ayarlar -->
+      <section id="view-ayarlar" class="admin-view hidden">
+        <div class="form-card">
+          <h3 style="margin:0 0 12px;">Akademi, Çalışma Saatleri &amp; Yapay Zeka Ayarları</h3>
+          <form id="settingsForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="setAcademyName">Akademi Adı</label>
+                <input id="setAcademyName" name="academyName" required />
+              </div>
+              <div class="field">
+                <label for="setSubtitle">Üst Alt Başlık</label>
+                <input id="setSubtitle" name="subtitle" />
+              </div>
+              <div class="field">
+                <label for="setCoachName">Antrenör Adı</label>
+                <input id="setCoachName" name="coachName" required />
+              </div>
+              <div class="field">
+                <label for="setPhone">Telefon / WhatsApp</label>
+                <input id="setPhone" name="phone" />
+              </div>
+              <div class="field">
+                <label for="setInstagram">Instagram</label>
+                <input id="setInstagram" name="instagram" />
+              </div>
+              <div class="field">
+                <label for="setLocation">Kort / Konum</label>
+                <input id="setLocation" name="location" />
+              </div>
+              <div class="field">
+                <label for="setWorkStart">Açılış Saati (Örn. 9)</label>
+                <input id="setWorkStart" name="workStartHour" type="number" min="6" max="18" />
+              </div>
+              <div class="field">
+                <label for="setWorkEnd">Kapanış Saati (Örn. 22)</label>
+                <input id="setWorkEnd" name="workEndHour" type="number" min="10" max="23" />
+              </div>
+              <div class="field full">
+                <label for="setTagline">Vitrin Tanıtım Metni</label>
+                <textarea id="setTagline" name="tagline" rows="2"></textarea>
+              </div>
+              <div class="field">
+                <label for="setGeminiKey">Gemini API Anahtarı (İsteğe bağlı — boşsa yerleşik akıllı motor çalışır)</label>
+                <input id="setGeminiKey" name="geminiApiKey" type="password" placeholder="Değiştirmek için girin" />
+              </div>
+              <div class="field">
+                <label for="setNewPassword">Yeni Yönetici Şifresi</label>
+                <input id="setNewPassword" name="newPassword" type="password" placeholder="Değiştirmeyecekseniz boş bırakın" />
+              </div>
+            </div>
+            <div style="margin-top:14px; display:flex; align-items:center; gap:12px;">
+              <button type="submit" class="btn btn-primary">Ayarları Kaydet</button>
+              <span id="settingsFeedback"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Takvime Ders Ekle / Saat Kapat -->
+  <div id="newLessonModal" class="modal-backdrop">
+    <div class="modal" style="max-width:540px;">
+      <div class="modal-head">
+        <h3 id="nlModalTitle">Takvime Ders Ekle</h3>
+        <button type="button" class="btn btn-outline btn-sm close-modal">Kapat</button>
+      </div>
+      <form id="newLessonForm" style="display:grid; gap:12px;">
+        <input type="hidden" id="nlStatusMode" name="status" value="onayli" />
+        <div id="nlStudentFields">
+          <div class="field" style="margin-bottom:10px;">
+            <label for="nlMember">Kayıtlı Üye Seç</label>
+            <select id="nlMember" name="memberId"></select>
+          </div>
+          <div class="field">
+            <label for="nlMemberName">Veya Öğrenci Adı Gir</label>
+            <input id="nlMemberName" name="memberName" placeholder="Örn. Selin Kaya" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="nlType">Ders Tipi</label>
+            <select id="nlType" name="type">
+              <option value="ozel">Özel Ders</option>
+              <option value="grup">Grup Dersi</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="nlCourt">Kort</label>
+            <input id="nlCourt" name="court" value="Kort 1" />
+          </div>
+          <div class="field">
+            <label for="nlDate">Gün</label>
+            <input id="nlDate" name="date" type="date" required />
+          </div>
+          <div class="field">
+            <label for="nlTime">Saat</label>
+            <input id="nlTime" name="startTime" type="time" value="14:00" required />
+          </div>
+          <div class="field">
+            <label for="nlDuration">Süre (dk)</label>
+            <input id="nlDuration" name="durationMin" type="number" value="60" min="30" max="180" />
+          </div>
+          <div class="field">
+            <label for="nlRepeat">Haftalık Tekrar</label>
+            <select id="nlRepeat" name="repeatWeeks">
+              <option value="1">Tek seferlik</option>
+              <option value="4">4 hafta</option>
+              <option value="8">8 hafta</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="nlNotes">Not</label>
+          <textarea id="nlNotes" name="notes" rows="2"></textarea>
+        </div>
+        <div id="nlErr"></div>
+        <button type="submit" class="btn btn-primary">Takvime Kaydet</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Ders Detayı -->
+  <div id="lessonDetailModal" class="modal-backdrop">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-head">
+        <h3 id="ldTitle">Ders Detayı</h3>
+        <button type="button" class="btn btn-outline btn-sm close-modal">Kapat</button>
+      </div>
+      <div id="ldMeta" class="muted" style="margin-bottom:12px;"></div>
+      <form id="lessonDetailForm" style="display:grid; gap:12px;">
+        <input type="hidden" id="ldId" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="ldDate">Gün</label>
+            <input id="ldDate" type="date" required />
+          </div>
+          <div class="field">
+            <label for="ldTime">Saat</label>
+            <input id="ldTime" type="time" required />
+          </div>
+          <div class="field">
+            <label for="ldCourt">Kort</label>
+            <input id="ldCourt" />
+          </div>
+          <div class="field">
+            <label for="ldStatus">Durum</label>
+            <select id="ldStatus">
+              <option value="beklemede">Onay Bekliyor</option>
+              <option value="onayli">Onaylı</option>
+              <option value="tamamlandi">Katıldı · Ders Yapıldı (Hak düşer)</option>
+              <option value="gelmedi">Katılmadı (Gelmedi)</option>
+              <option value="bloke">Kapalı Saat</option>
+              <option value="iptal">İptal (Saat açılır)</option>
+            </select>
+          </div>
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.84rem;">
+          <input type="checkbox" id="ldDeductOnMiss" style="width:auto;" />
+          Katılmadı işaretlenirse de 1 ders hakkı düşsün
+        </label>
+        <div class="field">
+          <label for="ldNotes">Not</label>
+          <textarea id="ldNotes" rows="2"></textarea>
+        </div>
+        <div id="ldErr"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary btn-sm">Güncelle</button>
+            <button type="button" id="ldAttendedBtn" class="btn btn-volt btn-sm">✅ Katıldı · Ders Yapıldı</button>
+            <button type="button" id="ldMissedBtn" class="btn btn-outline btn-sm">❌ Katılmadı</button>
+            <button type="button" id="ldApproveBtn" class="btn btn-outline btn-sm">Onayla</button>
+            <button type="button" id="ldAiBtn" class="btn btn-outline btn-sm">✨ AI Plan</button>
+          </div>
+          <button type="button" id="ldDeleteBtn" class="btn btn-danger btn-sm">Sil</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Yeni Üye -->
+  <div id="newMemberModal" class="modal-backdrop">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-head">
+        <h3>Yeni Üye Ekle</h3>
+        <button type="button" class="btn btn-outline btn-sm close-modal">Kapat</button>
+      </div>
+      <form id="newMemberForm" style="display:grid; gap:12px;">
+        <div class="form-grid">
+          <div class="field">
+            <label for="nmName">Ad Soyad</label>
+            <input id="nmName" name="name" required />
+          </div>
+          <div class="field">
+            <label for="nmPhone">Telefon</label>
+            <input id="nmPhone" name="phone" />
+          </div>
+          <div class="field">
+            <label for="nmStatus">Durum</label>
+            <select id="nmStatus" name="membershipStatus">
+              <option value="eski">Eski Üye</option>
+              <option value="yeni">Yeni Kayıt</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="nmType">Ders Tipi</label>
+            <select id="nmType" name="lessonType">
+              <option value="ozel">Özel Ders</option>
+              <option value="grup">Grup Dersi</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="nmLevel">Seviye</label>
+            <input id="nmLevel" name="level" value="Başlangıç" />
+          </div>
+          <div class="field">
+            <label for="nmCredits">Toplam Paket Dersi</label>
+            <input id="nmCredits" name="totalCredits" type="number" value="4" min="0" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="nmPackage">Paket Adı</label>
+          <input id="nmPackage" name="packageName" value="4'lü Özel Ders Paketi" />
+        </div>
+        <div class="field">
+          <label for="nmNotes">Not</label>
+          <textarea id="nmNotes" name="notes" rows="2"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script src="/shared.js"></script>
+  <script src="/yonetim.js"></script>
+</body>
+</html>

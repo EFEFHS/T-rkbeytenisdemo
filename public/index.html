@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Türkbey Tenis Academy · Online Randevu Vitrini</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark">T</span>
+        <span>
+          <span id="navAcademyName">Türkbey Tenis Academy</span>
+          <span id="navSubtitle" class="brand-sub">Kort Tenisi Eğitimi · Özel &amp; Grup</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a href="#dersler" class="nav-pill">Ders Seçenekleri</a>
+        <a href="#kalan-dersler" class="nav-pill">Kalan Derslerim</a>
+        <a href="#isinma" class="nav-pill">Isınma Rehberi</a>
+        <button type="button" class="nav-pill volt open-booking-btn" style="border:none; cursor:pointer;">Randevu Al</button>
+        <a href="/yonetim" class="nav-pill ghost">Yönetici Paneli</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow">🎾 Türkbey Tenis Academy · Online Randevu</span>
+        <h1 id="heroTitle">Türkbey Tenis Academy</h1>
+        <p id="heroTagline">Her yaştan ve her seviyeden sporcular için sistemli tenis eğitimi, birebir teknik gelişim ve grup antrenmanları.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-volt open-booking-btn">📅 Randevu Al</button>
+          <a href="#dersler" class="btn btn-outline-light">Ders Seçenekleri &amp; Fiyatlar</a>
+        </div>
+      </div>
+
+      <aside class="hero-panel">
+        <h3>Akademi Bilgileri</h3>
+        <div class="kv-list">
+          <div class="kv-row"><span>Antrenör</span><strong id="metaCoach">-</strong></div>
+          <div class="kv-row"><span>Kort / Konum</span><strong id="metaLocation">-</strong></div>
+          <div class="kv-row"><span>Telefon / WhatsApp</span><strong id="metaPhone">-</strong></div>
+          <div class="kv-row"><span>Instagram</span><strong id="metaInstagram">-</strong></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <main class="container">
+    <section id="dersler" class="section">
+      <div class="section-head">
+        <div>
+          <h2>Ders Seçenekleri &amp; Fiyatlar</h2>
+          <p>İstediğiniz dersi seçin, bilgilerinizi girin ve hocanın takvimindeki boş saatlere göre anında randevu alın.</p>
+        </div>
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-cat="all">Tümü</button>
+          <button type="button" class="tab-btn" data-cat="ozel">Özel Dersler</button>
+          <button type="button" class="tab-btn" data-cat="grup">Grup Dersleri</button>
+        </div>
+      </div>
+      <div id="optionsGrid" class="cards-grid"></div>
+    </section>
+
+    <section id="kalan-dersler" class="section">
+      <div class="section-head">
+        <div>
+          <h2>Kalan Derslerim &amp; Yoklama Durumu</h2>
+          <p>Hoca ders başında veya sonunda yoklamayı işaretlediğinde kaç dersiniz kaldığını buradan anında görebilirsiniz.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <form id="memberLookupForm" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+          <div class="field" style="flex:1; min-width:220px;">
+            <label for="lookupPhone">Kayıtlı Telefon Numaranız</label>
+            <input id="lookupPhone" required placeholder="Örn. 0532 111 22 33" />
+          </div>
+          <button type="submit" class="btn btn-primary">Derslerimi Gör</button>
+        </form>
+        <div id="memberStatusResult" style="margin-top:14px;"></div>
+      </div>
+    </section>
+
+    <section id="isinma" class="section">
+      <div class="section-head">
+        <div>
+          <h2>Kort Öncesi Isınma Hareketleri</h2>
+          <p>Antrenmandan 10 dakika önce uygulayabileceğiniz temel ısınma videoları ve serileri</p>
+        </div>
+      </div>
+      <div id="videosGrid" class="cards-grid"></div>
+    </section>
+  </main>
+
+  <!-- Randevu Al Sihirbazı (3 Adım) -->
+  <div id="bookingModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Online Randevu Al</h3>
+        <button type="button" id="closeBookingBtn" class="btn btn-outline btn-sm">Kapat</button>
+      </div>
+
+      <div class="stepper">
+        <div id="stepInd1" class="step-pill active">1. Ders Seçimi</div>
+        <div id="stepInd2" class="step-pill">2. İsim &amp; Telefon</div>
+        <div id="stepInd3" class="step-pill">3. Takvim &amp; Saat</div>
+      </div>
+
+      <!-- Adım 1: Ayrı Ayrı Ders Seçenekleri -->
+      <div id="bookStep1">
+        <p class="muted" style="margin-top:0;">Katılmak istediğiniz ders seçeneğini seçin:</p>
+        <div id="wizardOptionsGrid" class="option-pick-grid"></div>
+        <div style="margin-top:18px; display:flex; justify-content:flex-end;">
+          <button type="button" id="toStep2Btn" class="btn btn-primary">Devam Et →</button>
+        </div>
+      </div>
+
+      <!-- Adım 2: İsim Soyisim ve Telefon Numarası -->
+      <div id="bookStep2" class="hidden">
+        <div id="chosenSummary2" class="alert alert-success" style="margin-bottom:14px;"></div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="bkName">İsim Soyisim *</label>
+            <input id="bkName" required placeholder="Örn. Emre Kaya" />
+          </div>
+          <div class="field">
+            <label for="bkPhone">Telefon Numarası *</label>
+            <input id="bkPhone" required placeholder="05XX XXX XX XX" />
+          </div>
+          <div class="field">
+            <label for="bkLevel">Tenis Seviyeniz</label>
+            <select id="bkLevel">
+              <option value="Hiç oynamadım">Hiç oynamadım (İlk kez)</option>
+              <option value="Başlangıç">Başlangıç</option>
+              <option value="Orta">Orta</option>
+              <option value="İleri">İleri / Turnuva</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bkNotes">Not (İsteğe bağlı)</label>
+            <input id="bkNotes" placeholder="Örn. Raketim yok" />
+          </div>
+        </div>
+        <div id="step2Err" style="margin-top:10px;"></div>
+        <div style="margin-top:18px; display:flex; justify-content:space-between;">
+          <button type="button" id="backTo1Btn" class="btn btn-outline">← Geri</button>
+          <button type="button" id="toStep3Btn" class="btn btn-primary">Takvime Geç →</button>
+        </div>
+      </div>
+
+      <!-- Adım 3: Takvim Sekmesi (Hocanın takvimine göre canlı boş/dolu saatler) -->
+      <div id="bookStep3" class="hidden">
+        <p class="muted" style="margin-top:0;">
+          Hocanın programına göre yalnızca <strong>boş</strong> olan saatler seçilebilir. Dolu saatler kapalıdır.
+        </p>
+        <div id="dateStrip" class="date-strip"></div>
+        <div class="field" style="margin-bottom:14px;">
+          <label for="bkDate">Veya Takvimden Başka Gün Seç</label>
+          <input id="bkDate" type="date" />
+        </div>
+        <div class="field">
+          <label>Saat Seçimi <span id="slotDateLabel" class="muted"></span></label>
+          <div id="slotGrid" class="slot-grid"></div>
+        </div>
+        <div id="step3Err" style="margin-top:12px;"></div>
+        <div style="margin-top:18px; display:flex; justify-content:space-between; gap:10px;">
+          <button type="button" id="backTo2Btn" class="btn btn-outline">← Geri</button>
+          <button type="button" id="confirmBookingBtn" class="btn btn-volt">Randevuyu Onayla</button>
+        </div>
+      </div>
+
+      <!-- Adım 4: Başarı Ekranı -->
+      <div id="bookSuccess" class="hidden" style="text-align:center; padding:12px 0;">
+        <div style="font-size:2.4rem;">🎾</div>
+        <h3 style="margin:8px 0;">Randevunuz Oluşturuldu!</h3>
+        <p id="bookSuccessMsg" class="muted"></p>
+        <button type="button" id="doneBookingBtn" class="btn btn-primary" style="margin-top:12px;">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer container">
+    <span id="footerInfo">Türkbey Tenis Academy</span> · <a href="/yonetim" style="text-decoration:underline;">Yönetici / Hoca Paneli</a>
+  </footer>
+
+  <script src="/shared.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
