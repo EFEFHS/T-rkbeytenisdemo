@@ -1,0 +1,15 @@
+{
+  "name": "Türkbey Hoca Paneli",
+  "short_name": "Türkbey Hoca",
+  "start_url": "/yonetim",
+  "display": "standalone",
+  "background_color": "#0b1913",
+  "theme_color": "#0b1913",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

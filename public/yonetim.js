@@ -1,5 +1,5 @@
 (() => {
-  const { esc, formatPrice, todayIso, formatDateTr, addDays, getWeekDates, renderVideoMedia } = window.TurkbeyShared;
+  const { esc, formatPrice, todayIso, formatDateTr, addDays, getWeekDates, buildWhatsAppUrl, renderVideoMedia } = window.TurkbeyShared;
 
   const STATUS_LABELS = {
     beklemede: "Onay Bekliyor",
@@ -10,31 +10,18 @@
     iptal: "İptal"
   };
 
-  async function markAttendance(lessonId, attendance, deductCredit = false) {
-    await api(`/api/admin/lessons/${lessonId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attendance, deductCredit })
-    });
-    await loadDashboard();
-  }
-
-  function getRemainingText(lesson) {
-    const m = state.members.find(x => x.id === lesson.memberId);
-    if (!m) return "";
-    const rem = Math.max(0, Number(m.totalCredits || 0) - Number(m.usedCredits || 0));
-    return `Kalan Hak: ${rem}/${m.totalCredits}`;
-  }
-
   let state = {
     settings: {},
     lessonOptions: [],
     members: [],
     lessons: [],
+    payments: [],
     notifications: [],
     videos: [],
     aiPlans: [],
     weekAnchor: todayIso(),
+    calCoach: "all",
+    calCourt: "all",
     resFilter: "all",
     memFilter: "all"
   };
@@ -93,6 +80,28 @@
     document.querySelectorAll(".admin-view").forEach(v => v.classList.toggle("hidden", v.id !== `view-${viewName}`));
   }
 
+  async function markAttendance(lessonId, attendance, deductCredit = false) {
+    await api(`/api/admin/lessons/${lessonId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attendance, deductCredit })
+    });
+    await loadDashboard();
+  }
+
+  function getRemainingText(lesson) {
+    const m = state.members.find(x => x.id === lesson.memberId);
+    if (!m) return "";
+    const rem = Math.max(0, Number(m.totalCredits || 0) - Number(m.usedCredits || 0));
+    return `Kalan: ${rem}/${m.totalCredits}`;
+  }
+
+  function lessonWhatsAppHref(lesson) {
+    const phone = lesson.phone || state.members.find(m => m.id === lesson.memberId)?.phone || "";
+    const text = `Merhaba ${lesson.memberName}, ${state.settings.academyName || "Türkbey Tenis Academy"} ${formatDateTr(lesson.date)} saat ${lesson.startTime} (${lesson.coachName || ""} · ${lesson.court}) tenis dersiniz için hatırlatma / onay mesajıdır.`;
+    return buildWhatsAppUrl(phone, text);
+  }
+
   async function loadDashboard() {
     try {
       const data = await api("/api/admin/dashboard");
@@ -110,14 +119,36 @@
     renderStats();
     renderTodayAttendance();
     renderNotifications();
+    renderCalendarFilters();
     renderCalendar();
     renderAppointments();
     renderMembers();
+    renderFinance();
     renderAiSelectors();
     renderAiHistory();
     renderOptionsEditor();
     renderVideos();
     renderSettingsForm();
+  }
+
+  function renderNotificationBadges() {
+    const unread = state.notifications.filter(n => !n.read).length;
+    document.getElementById("bellBadge").textContent = unread;
+    document.getElementById("sideNotifCount").textContent = unread ? `(${unread})` : "";
+  }
+
+  function renderStats() {
+    const today = todayIso();
+    const todayCount = state.lessons.filter(l => l.date === today && !["iptal", "bloke"].includes(l.status)).length;
+    const pendingCount = state.lessons.filter(l => l.status === "beklemede").length;
+    const lowCreditCount = state.members.filter(m => Math.max(0, Number(m.totalCredits || 0) - Number(m.usedCredits || 0)) <= 1).length;
+
+    document.getElementById("statsRow").innerHTML = `
+      <div class="stat-box"><div class="num">${todayCount}</div><div class="lbl">Bugünkü Dersler</div></div>
+      <div class="stat-box"><div class="num">${pendingCount}</div><div class="lbl">Onay Bekleyen Randevu</div></div>
+      <div class="stat-box"><div class="num">${lowCreditCount}</div><div class="lbl">Son Dersi Kalan Üye</div></div>
+      <div class="stat-box"><div class="num">${state.members.length}</div><div class="lbl">Toplam Üye</div></div>
+    `;
   }
 
   function renderTodayAttendance() {
@@ -136,7 +167,8 @@
       const att = l.attendance || (l.status === "tamamlandi" ? "katildi" : l.status === "gelmedi" ? "katilmadi" : "bekliyor");
       const remText = getRemainingText(l);
       const pillClass = att === "katildi" ? "pill-green" : att === "katilmadi" ? "pill-red" : "pill-amber";
-      const attLabel = att === "katildi" ? "✅ Katıldı · Ders Yapıldı" : att === "katilmadi" ? "❌ Katılmadı" : "⏳ Yoklama Bekliyor";
+      const attLabel = att === "katildi" ? "✅ Katıldı · Yapıldı" : att === "katilmadi" ? "❌ Katılmadı" : "⏳ Yoklama Bekliyor";
+      const waHref = lessonWhatsAppHref(l);
 
       return `
         <div class="card" style="padding:14px;">
@@ -145,16 +177,13 @@
               <strong>${esc(l.startTime)} · ${esc(l.memberName)}</strong>
               <span class="pill ${pillClass}" style="margin-left:6px;">${attLabel}</span>
               <div class="muted" style="margin-top:3px;">
-                ${esc(l.packageName || "")} · ${esc(l.court)}${remText ? ` · <strong>${esc(remText)}</strong>` : ""}
+                ${esc(l.coachName || "")} · ${esc(l.court)} · ${esc(l.packageName || "")}${remText ? ` · <strong>${esc(remText)}</strong>` : ""}
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn ${att === "katildi" ? "btn-primary" : "btn-volt"} btn-sm att-yes-btn" data-id="${esc(l.id)}">
-                ✅ Katıldı · Ders Yapıldı
-              </button>
-              <button type="button" class="btn ${att === "katilmadi" ? "btn-danger" : "btn-outline"} btn-sm att-no-btn" data-id="${esc(l.id)}">
-                ❌ Katılmadı
-              </button>
+              <button type="button" class="btn ${att === "katildi" ? "btn-primary" : "btn-volt"} btn-sm att-yes-btn" data-id="${esc(l.id)}">✅ Katıldı · Yapıldı</button>
+              <button type="button" class="btn ${att === "katilmadi" ? "btn-danger" : "btn-outline"} btn-sm att-no-btn" data-id="${esc(l.id)}">❌ Katılmadı</button>
+              ${waHref ? `<a href="${esc(waHref)}" target="_blank" class="btn btn-outline btn-sm">💬 WhatsApp</a>` : ""}
             </div>
           </div>
         </div>
@@ -167,26 +196,6 @@
     wrap.querySelectorAll(".att-no-btn").forEach(btn => {
       btn.addEventListener("click", () => markAttendance(btn.dataset.id, "katilmadi", false));
     });
-  }
-
-  function renderNotificationBadges() {
-    const unread = state.notifications.filter(n => !n.read).length;
-    document.getElementById("bellBadge").textContent = unread;
-    document.getElementById("sideNotifCount").textContent = unread ? `(${unread})` : "";
-  }
-
-  function renderStats() {
-    const today = todayIso();
-    const todayCount = state.lessons.filter(l => l.date === today && !["iptal", "bloke"].includes(l.status)).length;
-    const pendingCount = state.lessons.filter(l => l.status === "beklemede").length;
-    const unreadNotifs = state.notifications.filter(n => !n.read).length;
-
-    document.getElementById("statsRow").innerHTML = `
-      <div class="stat-box"><div class="num">${todayCount}</div><div class="lbl">Bugünkü Dersler</div></div>
-      <div class="stat-box"><div class="num">${pendingCount}</div><div class="lbl">Onay Bekleyen Randevu</div></div>
-      <div class="stat-box"><div class="num">${unreadNotifs}</div><div class="lbl">Okunmamış Bildirim</div></div>
-      <div class="stat-box"><div class="num">${state.members.length}</div><div class="lbl">Toplam Üye</div></div>
-    `;
   }
 
   function renderNotifications() {
@@ -204,7 +213,7 @@
             <div class="muted">${esc(n.message)}</div>
             <div class="muted" style="font-size:0.76rem; margin-top:2px;">${new Date(n.createdAt).toLocaleString("tr-TR")}</div>
           </div>
-          <div style="display:flex; gap:8px;">
+          <div>
             ${n.lessonId ? `<button type="button" class="btn btn-outline btn-sm open-notif-lesson" data-lesson-id="${esc(n.lessonId)}" data-notif-id="${esc(n.id)}">Takvimde Gör</button>` : ""}
           </div>
         </div>
@@ -227,14 +236,31 @@
     });
   }
 
+  function renderCalendarFilters() {
+    const coaches = state.settings.coaches || [];
+    const courts = state.settings.courts || ["Kort 1"];
+    const cf = document.getElementById("calCoachFilter");
+    const ctf = document.getElementById("calCourtFilter");
+    cf.innerHTML = `<option value="all">Tüm Antrenörler</option>` + coaches.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    ctf.innerHTML = `<option value="all">Tüm Kortlar</option>` + courts.map(ct => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("");
+    cf.value = state.calCoach;
+    ctf.value = state.calCourt;
+  }
+
   function renderCalendar() {
     const dates = getWeekDates(state.weekAnchor);
     const today = todayIso();
     document.getElementById("weekRangeLabel").textContent = `${formatDateTr(dates[0])} – ${formatDateTr(dates[6])}`;
 
+    const filtered = state.lessons.filter(l => {
+      if (state.calCoach !== "all" && l.coachId !== state.calCoach) return false;
+      if (state.calCourt !== "all" && l.court !== state.calCourt) return false;
+      return true;
+    });
+
     const grid = document.getElementById("weekGrid");
     grid.innerHTML = dates.map(d => {
-      const dayLessons = state.lessons
+      const dayLessons = filtered
         .filter(l => l.date === d)
         .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
@@ -248,7 +274,8 @@
             <button type="button" class="lesson-chip ${esc(l.type)} ${esc(l.status)}" data-lesson-id="${esc(l.id)}">
               <div class="lesson-time">${esc(l.startTime)} · ${l.durationMin} dk</div>
               <div class="lesson-name">${esc(l.memberName)}</div>
-              <div class="lesson-sub">${esc(STATUS_LABELS[l.status] || l.status)} · ${esc(l.court)}</div>
+              <div class="lesson-sub">${esc(l.coachName || "")} · ${esc(l.court)}</div>
+              <div class="lesson-sub">${esc(STATUS_LABELS[l.status] || l.status)}</div>
             </button>
           `).join("") : `<div class="muted" style="font-size:0.78rem;">Boş gün</div>`}
         </div>
@@ -276,31 +303,27 @@
 
     body.innerHTML = list.map(l => {
       const remText = getRemainingText(l);
+      const waHref = lessonWhatsAppHref(l);
       const pillClass = l.status === "beklemede" ? "pill-amber" : (l.status === "onayli" || l.status === "tamamlandi") ? "pill-green" : (l.status === "iptal" || l.status === "gelmedi") ? "pill-red" : "pill-gray";
       return `
-      <tr>
-        <td><strong>${esc(formatDateTr(l.date))}</strong> · ${esc(l.startTime)}</td>
-        <td>
-          <strong>${esc(l.memberName)}</strong><br/>
-          <span class="muted" style="font-size:0.78rem;">${esc(l.phone || "-")}</span>
-        </td>
-        <td>
-          ${esc(l.packageName || (l.type === "grup" ? "Grup Dersi" : "Özel Ders"))}
-          ${remText ? `<div class="muted" style="font-size:0.76rem;">${esc(remText)}</div>` : ""}
-        </td>
-        <td><span class="pill ${pillClass}">${esc(STATUS_LABELS[l.status] || l.status)}</span></td>
-        <td>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${l.status === "beklemede" ? `<button type="button" class="btn btn-volt btn-sm app-approve-btn" data-id="${esc(l.id)}">Onayla</button>` : ""}
-            ${!["bloke", "iptal"].includes(l.status) ? `
-              <button type="button" class="btn btn-primary btn-sm app-yes-btn" data-id="${esc(l.id)}">✅ Katıldı</button>
-              <button type="button" class="btn btn-outline btn-sm app-no-btn" data-id="${esc(l.id)}">❌ Katılmadı</button>
-            ` : ""}
-            <button type="button" class="btn btn-outline btn-sm app-edit-btn" data-id="${esc(l.id)}">Detay</button>
-          </div>
-        </td>
-      </tr>
-    `;
+        <tr>
+          <td><strong>${esc(formatDateTr(l.date))}</strong> · ${esc(l.startTime)}</td>
+          <td><strong>${esc(l.memberName)}</strong><br/><span class="muted" style="font-size:0.78rem;">${esc(l.phone || "-")}</span></td>
+          <td>${esc(l.coachName || "")} · ${esc(l.court)}<br/><span class="muted" style="font-size:0.78rem;">${esc(l.packageName || "")} ${remText ? `(${esc(remText)})` : ""}</span></td>
+          <td><span class="pill ${pillClass}">${esc(STATUS_LABELS[l.status] || l.status)}</span></td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              ${l.status === "beklemede" ? `<button type="button" class="btn btn-volt btn-sm app-approve-btn" data-id="${esc(l.id)}">Onayla</button>` : ""}
+              ${!["bloke", "iptal"].includes(l.status) ? `
+                <button type="button" class="btn btn-primary btn-sm app-yes-btn" data-id="${esc(l.id)}">✅ Katıldı</button>
+                <button type="button" class="btn btn-outline btn-sm app-no-btn" data-id="${esc(l.id)}">❌ Katılmadı</button>
+              ` : ""}
+              ${waHref ? `<a href="${esc(waHref)}" target="_blank" class="btn btn-outline btn-sm">💬</a>` : ""}
+              <button type="button" class="btn btn-outline btn-sm app-edit-btn" data-id="${esc(l.id)}">Detay</button>
+            </div>
+          </td>
+        </tr>
+      `;
     }).join("");
 
     body.querySelectorAll(".app-approve-btn").forEach(btn => {
@@ -313,15 +336,9 @@
         await loadDashboard();
       });
     });
-    body.querySelectorAll(".app-yes-btn").forEach(btn => {
-      btn.addEventListener("click", () => markAttendance(btn.dataset.id, "katildi", true));
-    });
-    body.querySelectorAll(".app-no-btn").forEach(btn => {
-      btn.addEventListener("click", () => markAttendance(btn.dataset.id, "katilmadi", false));
-    });
-    body.querySelectorAll(".app-edit-btn").forEach(btn => {
-      btn.addEventListener("click", () => openLessonDetail(btn.dataset.id));
-    });
+    body.querySelectorAll(".app-yes-btn").forEach(btn => btn.addEventListener("click", () => markAttendance(btn.dataset.id, "katildi", true)));
+    body.querySelectorAll(".app-no-btn").forEach(btn => btn.addEventListener("click", () => markAttendance(btn.dataset.id, "katilmadi", false)));
+    body.querySelectorAll(".app-edit-btn").forEach(btn => btn.addEventListener("click", () => openLessonDetail(btn.dataset.id)));
   }
 
   function renderMembers() {
@@ -334,16 +351,24 @@
 
     body.innerHTML = list.map(m => {
       const rem = Math.max(0, Number(m.totalCredits || 0) - Number(m.usedCredits || 0));
+      const waHref = buildWhatsAppUrl(m.phone, `Merhaba ${m.name}, ${state.settings.academyName || "Türkbey Tenis Academy"} hakkında bilgi vermek istedik.`);
+      const payBadge = m.paymentStatus === "odendi" ? "pill-green" : m.paymentStatus === "kismi" ? "pill-amber" : "pill-red";
+      const payLabel = m.paymentStatus === "odendi" ? "Ödendi" : m.paymentStatus === "kismi" ? "Kısmi" : "Bekliyor";
       return `
         <tr>
           <td><strong>${esc(m.name)}</strong><br/><span class="muted" style="font-size:0.78rem;">${esc(m.phone || "-")}</span></td>
           <td><span class="pill ${m.membershipStatus === "yeni" ? "pill-amber" : "pill-green"}">${m.membershipStatus === "yeni" ? "Yeni Kayıt" : "Eski Üye"}</span></td>
           <td>${m.lessonType === "grup" ? "Grup" : "Özel"} · ${esc(m.level)}</td>
-          <td>${esc(m.packageName)}<br/><span class="muted" style="font-size:0.78rem;">${m.usedCredits}/${m.totalCredits} (Kalan: ${rem})</span></td>
-          <td class="muted" style="max-width:200px;">${esc(m.notes || "-")}</td>
+          <td>
+            ${esc(m.packageName)}<br/>
+            <span class="muted" style="font-size:0.78rem;">${m.usedCredits}/${m.totalCredits} (Kalan: <strong>${rem}</strong>)</span>
+            ${rem <= 1 ? `<span class="pill pill-amber" style="margin-left:4px;">Son ${rem}!</span>` : ""}
+          </td>
+          <td><span class="pill ${payBadge}">${payLabel}</span><br/><span class="muted" style="font-size:0.76rem;">${formatPrice(m.paidAmount)} / ${formatPrice(m.packagePrice)}</span></td>
           <td>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn btn-outline btn-sm mem-sched-btn" data-id="${esc(m.id)}">+ Ders</button>
+              ${waHref ? `<a href="${esc(waHref)}" target="_blank" class="btn btn-outline btn-sm">💬</a>` : ""}
               <button type="button" class="btn btn-danger btn-sm mem-del-btn" data-id="${esc(m.id)}">Sil</button>
             </div>
           </td>
@@ -363,6 +388,60 @@
     });
   }
 
+  function renderFinance() {
+    const totalCollected = (state.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+    const totalReceivable = state.members.reduce((s, m) => s + Math.max(0, Number(m.packagePrice || 0) - Number(m.paidAmount || 0)), 0);
+    const completedLessons = state.lessons.filter(l => l.status === "tamamlandi").length;
+    const unpaidCount = state.members.filter(m => m.paymentStatus !== "odendi").length;
+
+    document.getElementById("financeStatsRow").innerHTML = `
+      <div class="stat-box"><div class="num">${formatPrice(totalCollected)}</div><div class="lbl">Toplam Tahsilat</div></div>
+      <div class="stat-box"><div class="num">${formatPrice(totalReceivable)}</div><div class="lbl">Bekleyen Bakiye</div></div>
+      <div class="stat-box"><div class="num">${completedLessons}</div><div class="lbl">Tamamlanan Ders</div></div>
+      <div class="stat-box"><div class="num">${unpaidCount}</div><div class="lbl">Ödeme Bekleyen Üye</div></div>
+    `;
+
+    document.getElementById("financeMembersBody").innerHTML = state.members.map(m => {
+      const remPay = Math.max(0, Number(m.packagePrice || 0) - Number(m.paidAmount || 0));
+      const payBadge = m.paymentStatus === "odendi" ? "pill-green" : m.paymentStatus === "kismi" ? "pill-amber" : "pill-red";
+      const payLabel = m.paymentStatus === "odendi" ? "Ödendi" : m.paymentStatus === "kismi" ? "Kısmi Ödendi" : "Ödeme Bekliyor";
+      return `
+        <tr>
+          <td><strong>${esc(m.name)}</strong></td>
+          <td>${esc(m.packageName)}</td>
+          <td>${formatPrice(m.packagePrice)}</td>
+          <td>${formatPrice(m.paidAmount)} <span class="muted">(Kalan: ${formatPrice(remPay)})</span></td>
+          <td><span class="pill ${payBadge}">${payLabel}</span></td>
+          <td><button type="button" class="btn btn-outline btn-sm open-pay-for-btn" data-id="${esc(m.id)}" data-rem="${remPay}">+ Tahsilat</button></td>
+        </tr>
+      `;
+    }).join("");
+
+    document.querySelectorAll(".open-pay-for-btn").forEach(btn => {
+      btn.addEventListener("click", () => openPaymentModal(btn.dataset.id, btn.dataset.rem));
+    });
+
+    document.getElementById("paymentsLogBody").innerHTML = (state.payments || []).length
+      ? state.payments.slice(0, 25).map(p => `
+        <tr>
+          <td>${esc(p.date)}</td>
+          <td><strong>${esc(p.memberName)}</strong></td>
+          <td>${formatPrice(p.amount)}</td>
+          <td>${esc(p.method)}</td>
+          <td class="muted">${esc(p.note)}</td>
+        </tr>
+      `).join("")
+      : `<tr><td colspan="5" class="muted">Henüz tahsilat kaydı yok.</td></tr>`;
+  }
+
+  function openPaymentModal(memberId = "", defaultAmount = "") {
+    const sel = document.getElementById("payMember");
+    sel.innerHTML = state.members.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.packageName)})</option>`).join("");
+    if (memberId) sel.value = memberId;
+    document.getElementById("payAmount").value = Number(defaultAmount) > 0 ? defaultAmount : "";
+    document.getElementById("paymentModal").classList.add("open");
+  }
+
   function renderAiSelectors() {
     const sel = document.getElementById("aiLessonId");
     const activeLessons = state.lessons.filter(l => !["iptal", "bloke"].includes(l.status));
@@ -372,6 +451,7 @@
 
   function renderAiPlanCard(plan) {
     if (!plan) return "";
+    const matchingMember = state.members.find(m => m.name.toLowerCase() === String(plan.studentName || "").toLowerCase());
     return `
       <div class="ai-box">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -381,7 +461,9 @@
             <div style="font-size:0.84rem; color:rgba(255,255,255,0.75);">
               Sporcu: ${esc(plan.studentName)} · Seviye: ${esc(plan.level)} · Süre: ${plan.durationMin} dk
             </div>
+            ${plan.progressionNote ? `<div style="font-size:0.82rem; color:var(--volt); margin-top:4px;">📈 ${esc(plan.progressionNote)}</div>` : ""}
           </div>
+          ${matchingMember ? `<button type="button" class="btn btn-volt btn-sm share-ai-hw-btn" data-plan-id="${esc(plan.id)}" data-member-id="${esc(matchingMember.id)}">📤 Öğrenciye Ev Ödevi / Isınma Gönder</button>` : ""}
         </div>
 
         <div class="ai-block">
@@ -405,11 +487,7 @@
           </div>
         </div>
 
-        ${plan.game ? `
-          <div class="ai-block">
-            <h4>3. ${esc(plan.game.title)} (${esc(plan.game.duration)})</h4>
-            <div style="font-size:0.9rem;">${esc(plan.game.rule)}</div>
-          </div>` : ""}
+        ${plan.game ? `<div class="ai-block"><h4>3. ${esc(plan.game.title)} (${esc(plan.game.duration)})</h4><div style="font-size:0.9rem;">${esc(plan.game.rule)}</div></div>` : ""}
 
         <div class="ai-block">
           <h4>4. Soğuma &amp; Not</h4>
@@ -420,6 +498,19 @@
     `;
   }
 
+  function attachShareHwListeners(container) {
+    container.querySelectorAll(".share-ai-hw-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const res = await api("/api/admin/ai/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ planId: btn.dataset.planId, memberId: btn.dataset.memberId })
+        });
+        showToast("Ev Ödevi Paylaşıldı", `${res.memberName} artık bu ısınmayı 'Kalan Derslerim' ekranında görebilir.`);
+      });
+    });
+  }
+
   function renderAiHistory() {
     const latestBox = document.getElementById("aiLatestOutput");
     const listBox = document.getElementById("aiHistoryList");
@@ -427,11 +518,13 @@
 
     if (!plans.length) {
       latestBox.innerHTML = "";
-      listBox.innerHTML = `<div class="card"><p class="muted">Henüz AI antrenman planı üretilmedi. Yukarıdaki butona basarak ilk benzersiz planı üretin.</p></div>`;
+      listBox.innerHTML = `<div class="card"><p class="muted">Henüz AI antrenman planı üretilmedi.</p></div>`;
       return;
     }
 
     latestBox.innerHTML = renderAiPlanCard(plans[0]);
+    attachShareHwListeners(latestBox);
+
     listBox.innerHTML = plans.map(p => `
       <article class="card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -453,6 +546,7 @@
         const found = state.aiPlans.find(x => x.id === btn.dataset.id);
         if (found) {
           latestBox.innerHTML = renderAiPlanCard(found);
+          attachShareHwListeners(latestBox);
           latestBox.scrollIntoView({ behavior: "smooth" });
         }
       });
@@ -479,8 +573,9 @@
             </select>
           </div>
           <div class="field"><label>Fiyat (₺)</label><input class="opt-price" type="number" value="${Number(o.price || 0)}" /></div>
+          <div class="field"><label>Maks. Kontenjan</label><input class="opt-cap" type="number" min="1" max="20" value="${Number(o.maxCapacity || (o.category === "grup" ? 4 : 1))}" /></div>
           <div class="field"><label>Birim / Süre Etiketi</label><input class="opt-unit" value="${esc(o.unit)}" /></div>
-          <div class="field full"><label>Açıklama</label><input class="opt-desc" value="${esc(o.description)}" /></div>
+          <div class="field"><label>Açıklama</label><input class="opt-desc" value="${esc(o.description)}" /></div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
@@ -516,9 +611,7 @@
         <p class="muted" style="margin:0;">${esc(v.description)}</p>
         ${renderVideoMedia(v)}
         <div style="display:flex; gap:8px; margin-top:auto;">
-          <button type="button" class="btn btn-outline btn-sm tog-vid-btn" data-id="${esc(v.id)}" data-vis="${!v.visibleOnPublic}">
-            ${v.visibleOnPublic ? "Gizle" : "Vitrinde Göster"}
-          </button>
+          <button type="button" class="btn btn-outline btn-sm tog-vid-btn" data-id="${esc(v.id)}" data-vis="${!v.visibleOnPublic}">${v.visibleOnPublic ? "Gizle" : "Vitrinde Göster"}</button>
           <button type="button" class="btn btn-danger btn-sm del-vid-btn" data-id="${esc(v.id)}">Sil</button>
         </div>
       </article>
@@ -545,16 +638,26 @@
 
   function renderSettingsForm() {
     const s = state.settings || {};
+    document.getElementById("storageModeBadge").textContent =
+      s.storageMode === "supabase" ? "☁️ Bulut DB: Supabase Aktif" : "💾 Yerel Depolama (Supabase env ile buluta geçer)";
     document.getElementById("setAcademyName").value = s.academyName || "";
     document.getElementById("setSubtitle").value = s.subtitle || "";
-    document.getElementById("setCoachName").value = s.coachName || "";
     document.getElementById("setPhone").value = s.phone || "";
     document.getElementById("setInstagram").value = s.instagram || "";
     document.getElementById("setLocation").value = s.location || "";
+    document.getElementById("setCourts").value = (s.courts || ["Kort 1"]).join(", ");
+    document.getElementById("setCoaches").value = (s.coaches || []).map(c => `${c.name}${c.specialty ? ` | ${c.specialty}` : ""}`).join("\n");
     document.getElementById("setWorkStart").value = s.workStartHour ?? 9;
     document.getElementById("setWorkEnd").value = s.workEndHour ?? 22;
     document.getElementById("setTagline").value = s.tagline || "";
     document.getElementById("setGeminiKey").placeholder = s.hasGeminiKey ? "Kayıtlı anahtar var (değiştirmek için yazın)" : "İsteğe bağlı Gemini API anahtarı";
+  }
+
+  function fillCoachAndCourtSelects(coachEl, courtEl) {
+    const coaches = state.settings.coaches || [];
+    const courts = state.settings.courts || ["Kort 1"];
+    coachEl.innerHTML = coaches.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    courtEl.innerHTML = courts.map(ct => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("");
   }
 
   function openNewLessonModal(dateStr = todayIso(), isBlock = false, memberId = "") {
@@ -562,6 +665,8 @@
     document.getElementById("nlStatusMode").value = isBlock ? "bloke" : "onayli";
     document.getElementById("nlModalTitle").textContent = isBlock ? "Saati Kapat (Vitrinde Dolu Görünür)" : "Takvime Ders Ekle";
     document.getElementById("nlStudentFields").classList.toggle("hidden", isBlock);
+
+    fillCoachAndCourtSelects(document.getElementById("nlCoach"), document.getElementById("nlCourt"));
 
     const sel = document.getElementById("nlMember");
     sel.innerHTML = `<option value="">-- Yeni / Manuel Öğrenci --</option>` +
@@ -577,15 +682,27 @@
     const l = state.lessons.find(x => x.id === id);
     if (!l) return;
     document.getElementById("ldErr").innerHTML = "";
+    fillCoachAndCourtSelects(document.getElementById("ldCoach"), document.getElementById("ldCourt"));
+
     document.getElementById("ldId").value = l.id;
     document.getElementById("ldTitle").textContent = l.title || l.memberName;
     document.getElementById("ldMeta").textContent = `${l.memberName} · Tel: ${l.phone || "-"} · ${l.packageName || ""}`;
     document.getElementById("ldDate").value = l.date;
     document.getElementById("ldTime").value = l.startTime;
-    document.getElementById("ldCourt").value = l.court || "Kort 1";
+    if (l.coachId) document.getElementById("ldCoach").value = l.coachId;
+    if (l.court) document.getElementById("ldCourt").value = l.court;
     document.getElementById("ldStatus").value = l.status;
     document.getElementById("ldDeductOnMiss").checked = Boolean(l.creditDeducted && l.status === "gelmedi");
     document.getElementById("ldNotes").value = l.notes || "";
+
+    const wa = document.getElementById("ldWaLink");
+    const waHref = lessonWhatsAppHref(l);
+    if (waHref) {
+      wa.href = waHref;
+      wa.classList.remove("hidden");
+    } else {
+      wa.classList.add("hidden");
+    }
     document.getElementById("lessonDetailModal").classList.add("open");
   }
 
@@ -612,10 +729,7 @@
   });
 
   document.getElementById("bellBtn").addEventListener("click", () => switchView("genel"));
-
-  document.querySelectorAll(".side-btn").forEach(btn => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
+  document.querySelectorAll(".side-btn").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
 
   document.getElementById("markAllReadBtn").addEventListener("click", async () => {
     await api("/api/admin/notifications/read-all", { method: "POST" });
@@ -625,6 +739,8 @@
   document.getElementById("prevWeekBtn").addEventListener("click", () => { state.weekAnchor = addDays(state.weekAnchor, -7); renderCalendar(); });
   document.getElementById("thisWeekBtn").addEventListener("click", () => { state.weekAnchor = todayIso(); renderCalendar(); });
   document.getElementById("nextWeekBtn").addEventListener("click", () => { state.weekAnchor = addDays(state.weekAnchor, 7); renderCalendar(); });
+  document.getElementById("calCoachFilter").addEventListener("change", e => { state.calCoach = e.target.value; renderCalendar(); });
+  document.getElementById("calCourtFilter").addEventListener("change", e => { state.calCourt = e.target.value; renderCalendar(); });
 
   document.getElementById("openNewLessonBtn").addEventListener("click", () => openNewLessonModal(todayIso(), false));
   document.getElementById("openBlockHourBtn").addEventListener("click", () => openNewLessonModal(todayIso(), true));
@@ -668,6 +784,7 @@
         body: JSON.stringify({
           date: document.getElementById("ldDate").value,
           startTime: document.getElementById("ldTime").value,
+          coachId: document.getElementById("ldCoach").value,
           court: document.getElementById("ldCourt").value,
           status: document.getElementById("ldStatus").value,
           deductCredit: document.getElementById("ldDeductOnMiss").checked,
@@ -693,21 +810,17 @@
   });
 
   document.getElementById("ldAttendedBtn").addEventListener("click", async () => {
-    const id = document.getElementById("ldId").value;
-    await markAttendance(id, "katildi", true);
+    await markAttendance(document.getElementById("ldId").value, "katildi", true);
     document.getElementById("lessonDetailModal").classList.remove("open");
   });
 
   document.getElementById("ldMissedBtn").addEventListener("click", async () => {
-    const id = document.getElementById("ldId").value;
-    const deduct = document.getElementById("ldDeductOnMiss").checked;
-    await markAttendance(id, "katilmadi", deduct);
+    await markAttendance(document.getElementById("ldId").value, "katilmadi", document.getElementById("ldDeductOnMiss").checked);
     document.getElementById("lessonDetailModal").classList.remove("open");
   });
 
   document.getElementById("ldAiBtn").addEventListener("click", () => {
-    const id = document.getElementById("ldId").value;
-    const l = state.lessons.find(x => x.id === id);
+    const l = state.lessons.find(x => x.id === document.getElementById("ldId").value);
     document.getElementById("lessonDetailModal").classList.remove("open");
     switchView("yapayzeka");
     if (l) {
@@ -742,9 +855,7 @@
     });
   });
 
-  document.getElementById("openNewMemberBtn").addEventListener("click", () => {
-    document.getElementById("newMemberModal").classList.add("open");
-  });
+  document.getElementById("openNewMemberBtn").addEventListener("click", () => document.getElementById("newMemberModal").classList.add("open"));
 
   document.getElementById("newMemberForm").addEventListener("submit", async e => {
     e.preventDefault();
@@ -759,6 +870,20 @@
     await loadDashboard();
   });
 
+  document.getElementById("openPaymentModalBtn").addEventListener("click", () => openPaymentModal());
+  document.getElementById("paymentForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    await api("/api/admin/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(fd.entries()))
+    });
+    document.getElementById("paymentModal").classList.remove("open");
+    e.target.reset();
+    await loadDashboard();
+  });
+
   document.getElementById("aiLessonId").addEventListener("change", e => {
     const l = state.lessons.find(x => x.id === e.target.value);
     if (l) document.getElementById("aiStudentName").value = l.memberName;
@@ -769,7 +894,7 @@
     const statusText = document.getElementById("aiStatusText");
     const btn = document.getElementById("aiGenerateBtn");
     btn.disabled = true;
-    statusText.textContent = "Benzersiz ısınma ve antrenman üretiliyor...";
+    statusText.textContent = "Öğrenci geçmişine göre benzersiz plan üretiliyor...";
     try {
       const fd = new FormData(e.target);
       await api("/api/admin/ai/generate", {
@@ -795,6 +920,7 @@
       durationMin: 60,
       unit: "60 dk",
       credits: 1,
+      maxCapacity: 1,
       badge: "",
       description: "",
       features: ["Kort & top dahil"],
@@ -811,6 +937,7 @@
       name: c.querySelector(".opt-name").value,
       category: c.querySelector(".opt-cat").value,
       price: Number(c.querySelector(".opt-price").value) || 0,
+      maxCapacity: Number(c.querySelector(".opt-cap").value) || 1,
       unit: c.querySelector(".opt-unit").value,
       description: c.querySelector(".opt-desc").value,
       active: c.querySelector(".opt-active").checked
@@ -845,7 +972,13 @@
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
+    payload.courts = document.getElementById("setCourts").value.split(",").map(s => s.trim()).filter(Boolean);
+    payload.coaches = document.getElementById("setCoaches").value.split("\n").map((line, i) => {
+      const [name, specialty] = line.split("|").map(s => (s || "").trim());
+      return name ? { id: state.settings.coaches?.[i]?.id || `coach-${i + 1}`, name, specialty: specialty || "" } : null;
+    }).filter(Boolean);
     if (!payload.geminiApiKey) payload.geminiApiKey = "__KEEP__";
+
     await api("/api/admin/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

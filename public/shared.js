@@ -54,6 +54,15 @@ window.TurkbeyShared = (() => {
     return out;
   }
 
+  function buildWhatsAppUrl(phone, message) {
+    const digits = String(phone || "").replace(/\D/g, "");
+    if (!digits) return "";
+    let intl = digits;
+    if (digits.length === 10 && digits.startsWith("5")) intl = `90${digits}`;
+    else if (digits.length === 11 && digits.startsWith("0")) intl = `9${digits}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(message)}`;
+  }
+
   function toEmbedUrl(rawUrl) {
     if (!rawUrl) return null;
     try {
@@ -88,5 +97,9 @@ window.TurkbeyShared = (() => {
     return "";
   }
 
-  return { esc, formatPrice, todayIso, formatDateTr, addDays, getWeekDates, renderVideoMedia };
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  return { esc, formatPrice, todayIso, formatDateTr, addDays, getWeekDates, buildWhatsAppUrl, renderVideoMedia };
 })();

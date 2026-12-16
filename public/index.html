@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1913" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
   <title>Türkbey Tenis Academy · Online Randevu Vitrini</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -21,7 +26,6 @@
         <a href="#kalan-dersler" class="nav-pill">Kalan Derslerim</a>
         <a href="#isinma" class="nav-pill">Isınma Rehberi</a>
         <button type="button" class="nav-pill volt open-booking-btn" style="border:none; cursor:pointer;">Randevu Al</button>
-        <a href="/yonetim" class="nav-pill ghost">Yönetici Paneli</a>
       </nav>
     </div>
   </header>
@@ -41,8 +45,8 @@
       <aside class="hero-panel">
         <h3>Akademi Bilgileri</h3>
         <div class="kv-list">
-          <div class="kv-row"><span>Antrenör</span><strong id="metaCoach">-</strong></div>
-          <div class="kv-row"><span>Kort / Konum</span><strong id="metaLocation">-</strong></div>
+          <div class="kv-row"><span>Antrenörler</span><strong id="metaCoach">-</strong></div>
+          <div class="kv-row"><span>Kortlar / Konum</span><strong id="metaLocation">-</strong></div>
           <div class="kv-row"><span>Telefon / WhatsApp</span><strong id="metaPhone">-</strong></div>
           <div class="kv-row"><span>Instagram</span><strong id="metaInstagram">-</strong></div>
         </div>
@@ -70,7 +74,7 @@
       <div class="section-head">
         <div>
           <h2>Kalan Derslerim &amp; Yoklama Durumu</h2>
-          <p>Hoca ders başında veya sonunda yoklamayı işaretlediğinde kaç dersiniz kaldığını buradan anında görebilirsiniz.</p>
+          <p>Kalan ders hakkınızı, yoklama geçmişinizi, hocanın paylaştığı ev ödevini ve 24 saat kuralı içinde erteleme/iptal seçeneklerinizi görün.</p>
         </div>
       </div>
 
@@ -153,10 +157,20 @@
         </div>
       </div>
 
-      <!-- Adım 3: Takvim Sekmesi (Hocanın takvimine göre canlı boş/dolu saatler) -->
+      <!-- Adım 3: Takvim Sekmesi (Çoklu Antrenör/Kort + Kontenjan + Canlı Boş/Dolu Saatler) -->
       <div id="bookStep3" class="hidden">
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="field">
+            <label for="bkCoach">Antrenör Seçimi</label>
+            <select id="bkCoach"></select>
+          </div>
+          <div class="field">
+            <label for="bkCourt">Kort Seçimi</label>
+            <select id="bkCourt"></select>
+          </div>
+        </div>
         <p class="muted" style="margin-top:0;">
-          Hocanın programına göre yalnızca <strong>boş</strong> olan saatler seçilebilir. Dolu saatler kapalıdır.
+          Seçili antrenör ve kortun programına göre yalnızca <strong>boş</strong> (veya kontenjanlı grup) saatler seçilebilir.
         </p>
         <div id="dateStrip" class="date-strip"></div>
         <div class="field" style="margin-bottom:14px;">
@@ -184,8 +198,32 @@
     </div>
   </div>
 
+  <!-- Modal: Müşteri 24 Saat Kuralı Saat Değiştir -->
+  <div id="rescheduleModal" class="modal-backdrop">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-head">
+        <h3>Ders Saatini Değiştir</h3>
+        <button type="button" id="closeRescheduleBtn" class="btn btn-outline btn-sm">Kapat</button>
+      </div>
+      <form id="rescheduleForm" style="display:grid; gap:12px;">
+        <input type="hidden" id="rsLessonId" />
+        <div class="field">
+          <label for="rsDate">Yeni Gün</label>
+          <input id="rsDate" type="date" required />
+        </div>
+        <div class="field">
+          <label>Boş Saatler</label>
+          <div id="rsSlots" class="slot-grid"></div>
+          <input type="hidden" id="rsTime" required />
+        </div>
+        <div id="rsErr"></div>
+        <button type="submit" class="btn btn-primary">Yeni Saati Kaydet</button>
+      </form>
+    </div>
+  </div>
+
   <footer class="footer container">
-    <span id="footerInfo">Türkbey Tenis Academy</span> · <a href="/yonetim" style="text-decoration:underline;">Yönetici / Hoca Paneli</a>
+    <span id="footerInfo">Türkbey Tenis Academy</span>
   </footer>
 
   <script src="/shared.js"></script>
